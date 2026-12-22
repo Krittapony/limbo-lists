@@ -1,0 +1,34 @@
+name: Lists
+on:
+  schedule:
+    - cron: "17 20 * * *"   # 03:17 in Bangkok
+  workflow_dispatch:
+concurrency: lists
+permissions:
+  contents: write
+  actions: write
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the lists of the last run
+        run: |
+          mkdir -p out
+          if git fetch --depth 1 origin data; then git archive FETCH_HEAD v1 | tar -x --strip-components 1 -C out; fi
+      - name: Skills
+        run: python3 popular.py skills
+      - name: MCP servers
+        run: python3 popular.py mcp
+      - name: Publish as the only commit of the branch, so the repository does not grow
+        run: |
+          mkdir -p "$RUNNER_TEMP/data/v1" && cp out/*.json "$RUNNER_TEMP/data/v1/"
+          cd "$RUNNER_TEMP/data" && git init -q -b data && git add v1
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Lists of $(date -u +%F)"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" data
+      - name: Keep the schedule alive (GitHub stops it after 60 quiet days)
+        if: always()
+        run: gh workflow enable lists.yml -R "$GITHUB_REPOSITORY"
